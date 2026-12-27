@@ -143,7 +143,25 @@ class Profile(unittest.TestCase):
         self.assertFalse({"OPENAI_API_KEY", "OPENAI_API_KEYS"} & env.keys())
         self.assertEqual(kit.diagnose(dict(env, OPENAI_API_KEYS=MARKER)), [])
         self.assertEqual(env["ENABLE_SIGNUP"], "False")
+        self.assertEqual(env["ENABLE_LOGIN_FORM"], "True")
+        self.assertEqual(env["WEBUI_SECRET_KEY_FILE"], "/app/backend/data/.webui_secret_key")
+        self.assertEqual(service["volumes"][0]["target"], "/app/backend/data")
+        self.assertEqual(service["secrets"][0]["source"], "api429_key")
+        self.assertEqual(Path(json.loads(raw)["secrets"]["api429_key"]["file"]), kit.KEY)
         script = service["command"][2].replace("$$", "$")
         subprocess.run(["bash", "-n"], input=script, text=True, check=True)
         self.assertIn("/run/secrets/api429_key", script)
         self.assertIn('export OPENAI_API_KEYS="$key"', script)
+
+        # Exercise the actual wrapper with a dummy mount and an in-memory shell assertion.
+        # Never execute start.sh, use a real credential or contact a daemon.
+        wrapper = script.replace("/run/secrets/api429_key", "./dummy").replace(
+            "exec bash start.sh", '[[ "$OPENAI_API_KEYS" == "synthetic" ]]'
+        )
+        self.assertNotIn("start.sh", wrapper)
+        with tempfile.TemporaryDirectory() as folder:
+            for value, expected in [("synthetic", 0), ("", 1), ("a;b", 1), ("a b", 1)]:
+                Path(folder, "dummy").write_text(value + "\n")
+                proc = subprocess.run(["bash", "-ec", wrapper], cwd=folder, capture_output=True)
+                self.assertEqual(proc.returncode, expected)
+                self.assertNotIn(b"synthetic", proc.stdout + proc.stderr)
