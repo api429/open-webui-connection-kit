@@ -1,0 +1,42 @@
+name: api429-local-chat
+services:
+  webui:
+    image: ghcr.io/open-webui/open-webui:v0.14.3
+    ports:
+      - "127.0.0.1:3210:8080"
+    volumes:
+      - chat-data:/app/backend/data
+    secrets:
+      - api429_key
+    environment:
+      WEBUI_AUTH: "True"
+      ENABLE_LOGIN_FORM: "True"
+      ENABLE_SIGNUP: "False"
+      WEBUI_SECRET_KEY_FILE: /app/backend/data/.webui_secret_key
+      ENABLE_PERSISTENT_CONFIG: "False"
+      ENABLE_OPENAI_API: "True"
+      OPENAI_API_BASE_URLS: "https://gateway.api429.com/v1"
+      ENABLE_OLLAMA_API: "False"
+      ENABLE_FORWARD_USER_INFO_HEADERS: "False"
+      ENABLE_OPENAI_API_PASSTHROUGH: "False"
+      ENABLE_TITLE_GENERATION: "False"
+      ENABLE_TAGS_GENERATION: "False"
+      ENABLE_FOLLOW_UP_GENERATION: "False"
+      ENABLE_SEARCH_QUERY_GENERATION: "False"
+    command:
+      - bash
+      - -ec
+      - |
+        key="$$(cat /run/secrets/api429_key)"
+        if [[ -z "$$key" || "$$key" == *";"* || "$$key" =~ [[:space:][:cntrl:]] ]]; then
+          echo "Check the local key with python3 kit.py check" >&2
+          exit 1
+        fi
+        export OPENAI_API_KEYS="$$key"
+        unset key
+        exec bash start.sh
+volumes:
+  chat-data:
+secrets:
+  api429_key:
+    file: ./.local/api429_key
